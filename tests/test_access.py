@@ -36,7 +36,9 @@ def test_queue_is_bounded(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "ROOT", tmp_path)
     monkeypatch.setattr(main, "MAX_QUEUED", 1)
     monkeypatch.setattr(main, "pending", 0)
-    monkeypatch.setattr(main.threading, "Thread", lambda **kw: type("Stub", (), {"start": lambda self: None})())
+    monkeypatch.setattr(
+        main.threading, "Thread", lambda **kw: type("Stub", (), {"start": lambda self: None})()
+    )
     c = TestClient(main.app)
     body = {"url": "https://youtu.be/oxxucX4dr5k", "engine": "gsplat"}
     assert c.post("/jobs", json=body).status_code == 202

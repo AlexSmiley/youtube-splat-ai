@@ -1,0 +1,6 @@
+legacy/
+dist/
+build/
+vendor/
+*.min.js
+*.d.ts
