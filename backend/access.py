@@ -6,6 +6,7 @@ Submitting a job costs GPU time and disk, so POST requests to /jobs* need either
     which Docker Compose sets because it only publishes the port on 127.0.0.1).
 Job status and model downloads stay readable by job ID, which is a random 128-bit value.
 """
+
 import os
 import secrets
 
@@ -39,10 +40,15 @@ class AccessMiddleware:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
-            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            headers = {
+                k.decode("latin-1").lower(): v.decode("latin-1")
+                for k, v in scope.get("headers", [])
+            }
             client = scope.get("client")
             refused = denial(scope["method"], scope["path"], headers, client[0] if client else None)
             if refused:
-                await JSONResponse({"detail": refused[1]}, status_code=refused[0])(scope, receive, send)
+                await JSONResponse({"detail": refused[1]}, status_code=refused[0])(
+                    scope, receive, send
+                )
                 return
         await self.app(scope, receive, send)
