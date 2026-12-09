@@ -158,7 +158,7 @@ Progress fields: `frames_done`, `frames_total`, `frames_complete`, `training_don
 
 Configure Vercel with root directory `frontend`, Vite framework, build command `npm run build`, output `dist`. Set `VITE_API_URL` to the HTTPS worker endpoint or enter it in the dashboard. Rebuild after changing build-time variables.
 
-Deploy the GPU Docker image separately with persistent /data and an authenticated HTTPS reverse proxy. Set `ORIGINS` to the exact allowed frontend origins, e.g. `https://youtube-splat-ai.vercel.app`. Configure upload limits and authentication. Do not deploy the GPU training worker as a Vercel function. Production frontend does not default to localhost; use local mode for local HTTP access. No cloud GPU resources are provisioned by this repository.
+Deploy the GPU Docker image separately with persistent /data and an authenticated HTTPS reverse proxy. Set `ORIGINS` to the exact allowed frontend origins, e.g. `https://youtube-splat-ai.vercel.app`, and set `WORKER_ACCESS_KEY` (see [Worker access key](#worker-access-key)). Do not deploy the GPU training worker as a Vercel function. Production frontend does not default to localhost; use local mode for local HTTP access. No cloud GPU resources are provisioned by this repository.
 
 ## Worker access key
 
@@ -211,7 +211,9 @@ npm install
 npm run build
 ```
 
-URL validation and mocked upload tests are included. Full GPU reconstruction, recent Docker changes, progress parsing against real training output and browser rendering require integration verification. Only PLY export is implemented. Authentication, quotas, cancellation, restart recovery, durable queues and production hardening are not implemented. Do not expose the unauthenticated API publicly.
+URL validation, mocked upload and worker access tests (`tests/test_access.py`: key checks, local-only default, 429 when the queue is full) are included. Full GPU reconstruction, recent Docker changes, progress parsing against real training output and browser rendering require integration verification. Only PLY export is implemented.
+
+Implemented protection: a shared access key for job submission and a cap on queued jobs. Not implemented: per-user accounts, per-user quotas, cancellation, restart recovery and durable queues. Never expose the worker without `WORKER_ACCESS_KEY` and HTTPS.
 
 ## Reuse the GPU environment
 The local worker image is named `youtube-splat-worker:local`. Build it once successfully with `docker compose build worker`. Subsequent launches use `docker compose up -d --no-build`. Backend source is bind-mounted read-only; after git pull, restart the worker without rebuilding. Rebuild only for Dockerfile or dependency changes. Failed builds cannot reuse incomplete installation layers. Inspect storage with `docker system df -v`; avoid routine cache pruning because it removes reusable layers. Never delete ./data to clean Docker cache. Docker Desktop virtual disk space may need separate reclamation. Stop active jobs before restarting.
