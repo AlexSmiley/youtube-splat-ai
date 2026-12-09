@@ -13,6 +13,9 @@ services:
       - ./backend:/app/backend:ro
     environment:
       COLMAP_CPU: ${COLMAP_CPU:-false}
+      # The port is only published on 127.0.0.1, so local jobs need no key. Set WORKER_ACCESS_KEY before exposing the worker.
+      ALLOW_UNAUTHENTICATED: ${ALLOW_UNAUTHENTICATED:-true}
+      WORKER_ACCESS_KEY: ${WORKER_ACCESS_KEY:-}
       ORIGINS: ${ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
   frontend:
     image: node:22-alpine
