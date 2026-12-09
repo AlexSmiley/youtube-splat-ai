@@ -160,6 +160,16 @@ Configure Vercel with root directory `frontend`, Vite framework, build command `
 
 Deploy the GPU Docker image separately with persistent /data and an authenticated HTTPS reverse proxy. Set `ORIGINS` to the exact allowed frontend origins, e.g. `https://youtube-splat-ai.vercel.app`. Configure upload limits and authentication. Do not deploy the GPU training worker as a Vercel function. Production frontend does not default to localhost; use local mode for local HTTP access. No cloud GPU resources are provisioned by this repository.
 
+## Worker access key
+
+Submitting a job costs GPU time, so `POST /jobs` and `POST /jobs/upload` are protected:
+
+- **Local Docker Compose:** no key needed. The worker port is published on 127.0.0.1 only and Compose sets `ALLOW_UNAUTHENTICATED=true`.
+- **Any worker reachable from another machine** (for example behind the HTTPS tunnel used by the Vercel frontend): set `WORKER_ACCESS_KEY` to a random value of at least 16 characters, e.g. `openssl rand -hex 24`, and enter it in the dashboard's **Access key** field. The browser keeps it in local storage and sends it as `X-Access-Key`.
+- Without a key, the worker only accepts jobs from the same machine.
+
+At most `MAX_QUEUED_JOBS` (default 3) jobs may be queued or running; further submissions get HTTP 429. Job status and PLY downloads are readable by job ID, a random 128-bit value.
+
 ## Troubleshooting
 
 ### COLMAP Qt / xcb errors

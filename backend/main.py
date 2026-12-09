@@ -5,8 +5,9 @@ from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from backend.access import AccessMiddleware
 ROOT=Path(os.getenv('DATA_DIR','data')).resolve(); ROOT.mkdir(parents=True,exist_ok=True)
-app=FastAPI(); app.add_middleware(CORSMiddleware,allow_origins=os.getenv('ORIGINS','http://localhost:5173').split(','),allow_methods=['GET','POST'],allow_headers=['*'])
+app=FastAPI(); app.add_middleware(AccessMiddleware); app.add_middleware(CORSMiddleware,allow_origins=os.getenv('ORIGINS','http://localhost:5173').split(','),allow_methods=['GET','POST'],allow_headers=['*'])
 from fastapi.responses import FileResponse
 @app.get('/models/{id}/export/{filename}')
 def model_file(id:str,filename:str):
@@ -15,6 +16,20 @@ def model_file(id:str,filename:str):
     if not p.is_file(): raise HTTPException(404)
     return FileResponse(p)
 lock=threading.Lock()
+# Jobs run one at a time (lock); cap how many may wait so the worker cannot be flooded.
+MAX_QUEUED=int(os.getenv('MAX_QUEUED_JOBS','3'))
+pending=0; pending_lock=threading.Lock()
+def reserve_slot():
+    global pending
+    with pending_lock:
+        if pending>=MAX_QUEUED: raise HTTPException(429,'Worker queue is full; try again later')
+        pending+=1
+def release_slot():
+    global pending
+    with pending_lock: pending=max(0,pending-1)
+def run_job(d,j,v):
+    try: worker(d,j,v)
+    finally: release_slot()
 class Job(BaseModel):
     url:str
     engine:str='gsplat'
@@ -142,13 +157,19 @@ def create(j:Job):
     try: v=video_id(j.url)
     except ValueError as e: raise HTTPException(400,str(e))
     if j.engine not in ('gsplat','keras'): raise HTTPException(400,'Unknown engine')
-    d=ROOT/uuid.uuid4().hex; d.mkdir(); save(d,{'id':d.name,'status':'queued'}); threading.Thread(target=worker,args=(d,j,v),daemon=True).start(); return {'id':d.name}
+    reserve_slot()
+    try:
+        d=ROOT/uuid.uuid4().hex; d.mkdir(); save(d,{'id':d.name,'status':'queued'}); threading.Thread(target=run_job,args=(d,j,v),daemon=True).start(); return {'id':d.name}
+    except Exception:
+        release_slot(); raise
 MAX_UPLOAD=500*1024*1024
 @app.post('/jobs/upload',status_code=202)
 def upload(video:UploadFile=File(...),engine:str=Form('gsplat'),frames:int=Form(200,ge=20,le=800),iterations:int=Form(7000,ge=100,le=50000)):
     if engine not in ('gsplat','keras'): raise HTTPException(400,'Unknown engine')
     ext=Path(video.filename or '').suffix.lower()
     if ext not in ('.mp4','.mov','.avi','.webm','.mkv','.m4v'): raise HTTPException(415,'Unsupported video format')
+    reserve_slot()
+    started=False
     d=ROOT/uuid.uuid4().hex; d.mkdir()
     try:
         total=0
@@ -160,12 +181,14 @@ def upload(video:UploadFile=File(...),engine:str=Form('gsplat'),frames:int=Form(
         if not total: raise HTTPException(400,'Empty video')
         j=Job(url='',engine=engine,frames=frames,iterations=iterations)
         save(d,{'id':d.name,'status':'queued','source':'upload'})
-        threading.Thread(target=worker,args=(d,j,None),daemon=True).start()
+        threading.Thread(target=run_job,args=(d,j,None),daemon=True).start(); started=True
         return {'id':d.name}
     except Exception:
         shutil.rmtree(d,ignore_errors=True)
         raise
-    finally: video.file.close()
+    finally:
+        video.file.close()
+        if not started: release_slot()
 @app.get('/jobs/{id}')
 def status(id:str):
     if not re.fullmatch('[a-f0-9]{32}',id): raise HTTPException(404)
