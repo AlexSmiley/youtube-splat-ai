@@ -45,7 +45,7 @@ docker compose build worker
 docker compose up --no-build
 ```
 
-Open [http://localhost:5173](http://localhost:5173), select **Use local backend**, then **Test connection**. Both services bind to loopback only.
+Open [http://localhost:5173](http://localhost:5173), then select **Test connection** under GPU worker; the local address is already filled in. Both services bind to loopback only.
 
 | Service | URL |
 | --- | --- |
